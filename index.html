@@ -5,29 +5,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>북한산 3D 실사 GPS 내비게이션</title>
+    <title>북한산·도봉산 3D 국립공원 GPS 내비</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/three@0.128.0/build/three.min.js"></script>
     <script src="https://unpkg.com/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
     <style>
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+        html, body {
             margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
             overflow: hidden;
-            background-color: #93b5d6;
+            font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #14261a;
             color: #f8fafc;
             user-select: none;
             touch-action: none;
         }
+        .font-mono-num { font-family: 'JetBrains Mono', monospace; }
         .safe-top { padding-top: max(12px, env(safe-area-inset-top)); }
         .safe-bottom { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
         .glass-panel {
-            background: rgba(12, 20, 31, 0.88);
+            background: rgba(11, 22, 16, 0.88);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
             border: 1px solid rgba(255, 255, 255, 0.18);
-            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
         }
         .marker-label {
             position: absolute;
@@ -36,14 +41,46 @@
             cursor: pointer;
             z-index: 10;
         }
-        .peak-label { pointer-events: none; z-index: 4; }
+        .peak-label {
+            pointer-events: none;
+            z-index: 4;
+            text-shadow:
+                -1.3px -1.3px 0 #08120b,
+                 1.3px -1.3px 0 #08120b,
+                -1.3px  1.3px 0 #08120b,
+                 1.3px  1.3px 0 #08120b,
+                 0px    2px   4px rgba(0, 0, 0, 0.95);
+        }
+        .zone-pill {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 6;
+            background: linear-gradient(180deg, #df4c92 0%, #bd2d73 100%);
+            border: 1.5px solid rgba(255, 255, 255, 0.78);
+            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.55);
+        }
         .branch-float-card {
             position: absolute;
             transform: translate(-50%, -115%);
             pointer-events: auto;
             z-index: 25;
         }
-        #bottom-sheet { transition: transform 0.3s ease; }
+        @keyframes gps-pulse {
+            0% { transform: scale(0.8); opacity: 0.95; }
+            70% { transform: scale(2.3); opacity: 0; }
+            100% { transform: scale(2.3); opacity: 0; }
+        }
+        .gps-ping::before {
+            content: '';
+            position: absolute;
+            inset: -5px;
+            border-radius: 9999px;
+            background: rgba(14, 165, 233, 0.7);
+            animation: gps-pulse 1.6s infinite;
+        }
+        #bottom-sheet { transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
         .sheet-collapsed { transform: translateY(calc(100% - 140px)); }
         .sheet-expanded { transform: translateY(0); }
     </style>
@@ -54,7 +91,7 @@
     <div id="labels-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
     <div id="floating-cards-layer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
 
-    <!-- 3D 엔진 로딩 오류 자가 진단 알림창 (정상 작동 시 숨김) -->
+    <!-- 3D 엔진 자가 진단 알림창 -->
     <div id="diag-banner" class="hidden fixed inset-x-4 top-44 z-50 glass-panel p-4 rounded-2xl border-2 border-rose-500 text-xs text-rose-100 space-y-1.5">
         <div class="font-black text-rose-400 text-sm">⚠️ 3D 엔진 초기화 진단 알림</div>
         <div id="diag-reason" class="leading-relaxed"></div>
@@ -64,81 +101,96 @@
     <header class="absolute top-0 left-0 right-0 z-20 px-3 safe-top flex flex-col gap-2 pointer-events-none">
         <div class="flex items-center justify-between gap-2 pointer-events-auto">
             <div class="glass-panel px-3 py-2 rounded-2xl flex items-center gap-2">
-                <div class="w-7 h-7 rounded-xl bg-emerald-600 flex items-center justify-center font-black text-xs text-white">산</div>
+                <div class="w-7 h-7 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center font-black text-xs text-white shadow">산</div>
                 <div>
-                    <h1 class="text-xs font-black text-white leading-tight">북한산 3D 실사 GPS 내비</h1>
-                    <p id="gps-status-text" class="text-[10px] text-slate-300">엔진 준비 중...</p>
+                    <h1 class="text-xs font-black text-white leading-tight">북한산·도봉산 3D 조감 내비</h1>
+                    <p id="gps-status-text" class="text-[10px] text-emerald-300">엔진 준비 중...</p>
                 </div>
             </div>
             <div class="glass-panel p-1 rounded-2xl flex items-center gap-1">
-                <button onclick="setRegionCamera('all')" id="cam-all" class="px-2 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-500/30 text-emerald-200 border border-emerald-400/50">전체</button>
+                <button onclick="setRegionCamera('all')" id="cam-all" class="px-2 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-500/35 text-emerald-200 border border-emerald-400/50">전체</button>
                 <button onclick="setRegionCamera('bukhansan')" id="cam-bukhansan" class="px-2 py-1.5 rounded-xl text-[11px] text-slate-200">북한산</button>
                 <button onclick="setRegionCamera('dobongsan')" id="cam-dobongsan" class="px-2 py-1.5 rounded-xl text-[11px] text-slate-200">도봉산</button>
             </div>
         </div>
 
         <div class="glass-panel p-2 rounded-2xl flex items-center gap-1.5 pointer-events-auto">
-            <button onclick="startRealGPS()" class="px-2.5 py-2 rounded-xl bg-sky-500/30 border border-sky-300/60 text-sky-100 text-[11px] font-bold flex-shrink-0">📡 현위치</button>
-            <select id="dest-select" onchange="navigateToDestination(this.value)" class="flex-1 bg-slate-900 text-amber-300 border border-amber-400/50 rounded-xl px-2.5 py-2 text-xs font-bold outline-none truncate">
+            <button onclick="startRealGPS()" class="px-2.5 py-2 rounded-xl bg-sky-500/30 border border-sky-300/60 text-sky-100 text-[11px] font-bold flex-shrink-0 active:scale-95 transition">📡 현위치</button>
+            <select id="dest-select" onchange="navigateToDestination(this.value)" class="flex-1 bg-slate-950/90 text-amber-300 border border-amber-400/50 rounded-xl px-2.5 py-2 text-xs font-bold outline-none truncate">
                 <option value="">🎯 목적지 선택 (최단 경로 안내)...</option>
             </select>
             <button onclick="resetRoute()" class="px-2.5 py-2 rounded-xl bg-rose-500/30 border border-rose-400/50 text-rose-200 text-[11px] font-bold flex-shrink-0">초기화</button>
         </div>
     </header>
 
-    <!-- 우측 플로팅 버튼 -->
+    <!-- 우측 엄지 조작 플로팅 버튼 -->
     <div class="absolute right-3 top-36 z-20 flex flex-col gap-2 pointer-events-auto">
-        <button onclick="centerOnUserGPS()" class="glass-panel w-11 h-11 rounded-2xl flex items-center justify-center text-sky-300 border border-sky-400/50 text-xs font-black">GPS</button>
-        <button onclick="simulateGPSWalk()" class="glass-panel w-11 h-11 rounded-2xl flex flex-col items-center justify-center text-emerald-300 border border-emerald-400/50">
+        <button onclick="centerOnUserGPS()" title="내 위치로 이동" class="glass-panel w-11 h-11 rounded-2xl flex items-center justify-center text-sky-300 border border-sky-400/50 text-xs font-black active:scale-90 transition">GPS</button>
+        <button onclick="simulateGPSWalk()" title="모의 GPS 산행 테스트" class="glass-panel w-11 h-11 rounded-2xl flex flex-col items-center justify-center text-emerald-300 border border-emerald-400/50 active:scale-90 transition">
             <span class="text-[11px] font-black">TEST</span>
             <span class="text-[8px] text-slate-300">모의GPS</span>
         </button>
-        <button onclick="toggleSunLighting()" class="glass-panel w-11 h-11 rounded-2xl flex flex-col items-center justify-center text-amber-300 border border-amber-400/50">
+        <button onclick="toggleSunLighting()" class="glass-panel w-11 h-11 rounded-2xl flex flex-col items-center justify-center text-amber-300 border border-amber-400/50 active:scale-90 transition">
             <span class="text-xs">☀️</span>
-            <span id="sun-mode-label" class="text-[8px]">주간</span>
+            <span id="sun-mode-label" class="text-[8px]">조감광</span>
         </button>
-        <button onclick="togglePeakLabels()" id="btn-toggle-peaks" class="glass-panel w-11 h-11 rounded-2xl flex flex-col items-center justify-center text-slate-200 border border-slate-400/40">
+        <button onclick="togglePeakLabels()" id="btn-toggle-peaks" class="glass-panel w-11 h-11 rounded-2xl flex flex-col items-center justify-center text-slate-200 border border-slate-400/40 active:scale-90 transition">
             <span class="text-xs">▲</span>
-            <span class="text-[8px]">봉우리</span>
+            <span class="text-[8px]">명칭</span>
         </button>
     </div>
 
-    <!-- 하단 시트 -->
-    <section id="bottom-sheet" class="fixed bottom-0 left-0 right-0 z-30 glass-panel rounded-t-3xl border-t border-white/20 sheet-collapsed safe-bottom flex flex-col max-h-[76dvh]">
+    <!-- 하단 바텀시트 -->
+    <section id="bottom-sheet" class="fixed bottom-0 left-0 right-0 z-30 glass-panel rounded-t-3xl border-t border-white/20 sheet-collapsed safe-bottom flex flex-col max-h-[78dvh]">
         <div onclick="toggleBottomSheet()" class="w-full pt-2.5 pb-1.5 flex flex-col items-center cursor-pointer">
             <div class="w-10 h-1 rounded-full bg-slate-400/70 mb-1.5"></div>
             <div class="w-full px-4 flex items-center justify-between">
                 <span id="sheet-title" class="text-xs font-black text-cyan-300 truncate pr-2">출발지 또는 목적지를 선택하세요</span>
-                <span id="sheet-toggle-label" class="text-[10px] font-bold text-slate-200 bg-slate-800 px-2.5 py-0.5 rounded-full">상세 열기 ▲</span>
+                <span id="sheet-toggle-label" class="text-[10px] font-bold text-slate-200 bg-slate-900 px-2.5 py-0.5 rounded-full">상세 열기 ▲</span>
             </div>
         </div>
 
         <div class="px-3 pb-2 grid grid-cols-4 gap-1.5 text-center">
-            <div class="bg-slate-900/80 py-1.5 px-1 rounded-xl border border-slate-700">
+            <div class="bg-slate-950/80 py-1.5 px-1 rounded-xl border border-slate-700/80">
                 <span class="text-[9px] text-slate-400 block">총 거리</span>
-                <span id="hud-dist" class="text-xs font-bold text-cyan-300">0.0km</span>
+                <span id="hud-dist" class="font-mono-num text-xs font-bold text-cyan-300">0.0km</span>
             </div>
-            <div class="bg-slate-900/80 py-1.5 px-1 rounded-xl border border-slate-700">
+            <div class="bg-slate-950/80 py-1.5 px-1 rounded-xl border border-slate-700/80">
                 <span class="text-[9px] text-slate-400 block">예상 시간</span>
-                <span id="hud-time" class="text-xs font-bold text-emerald-300">0h 00m</span>
+                <span id="hud-time" class="font-mono-num text-xs font-bold text-emerald-300">0h 00m</span>
             </div>
-            <div class="bg-slate-900/80 py-1.5 px-1 rounded-xl border border-slate-700">
+            <div class="bg-slate-950/80 py-1.5 px-1 rounded-xl border border-slate-700/80">
                 <span class="text-[9px] text-slate-400 block">최고 고도</span>
-                <span id="hud-max-alt" class="text-xs font-bold text-amber-300">-m</span>
+                <span id="hud-max-alt" class="font-mono-num text-xs font-bold text-amber-300">-m</span>
             </div>
-            <div class="bg-slate-900/80 py-1.5 px-1 rounded-xl border border-slate-700">
+            <div class="bg-slate-950/80 py-1.5 px-1 rounded-xl border border-slate-700/80">
                 <span class="text-[9px] text-slate-400 block">난이도</span>
                 <span id="hud-diff" class="text-xs font-bold text-slate-200">-</span>
             </div>
         </div>
 
         <div class="px-3 flex-1 overflow-y-auto space-y-2 pb-2">
+            <!-- 진입·하산 대중교통 연결 카드 -->
             <div id="transit-info-box" class="hidden space-y-1.5"></div>
-            <div class="grid grid-cols-3 gap-1 bg-slate-900 p-1 rounded-xl text-[11px] font-bold">
+
+            <!-- 실시간 2D 고도 단면도 -->
+            <div class="bg-slate-950/85 rounded-xl border border-slate-800 p-2">
+                <div class="flex justify-between text-[10px] text-slate-400 mb-1">
+                    <span class="font-bold text-slate-200">실시간 고도 단면도</span>
+                    <span id="nearest-node-info" class="text-sky-300 font-semibold">현위치 미연동</span>
+                </div>
+                <div class="w-full h-14">
+                    <canvas id="elevation-canvas" class="w-full h-full block"></canvas>
+                </div>
+            </div>
+
+            <!-- 모바일 서브 탭 -->
+            <div class="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl text-[11px] font-bold">
                 <button onclick="switchMobileTab('branches')" id="mtab-branches" class="py-1.5 rounded-lg bg-amber-500/25 text-amber-300">갈림길 선택</button>
                 <button onclick="switchMobileTab('entrances')" id="mtab-entrances" class="py-1.5 rounded-lg text-slate-400">11개 입구·교통</button>
                 <button onclick="switchMobileTab('presets')" id="mtab-presets" class="py-1.5 rounded-lg text-slate-400">추천 종주</button>
             </div>
+
             <div id="panel-branches" class="space-y-1.5">
                 <div class="flex items-center justify-between">
                     <span id="current-node-title" class="text-xs font-bold text-white">현재 거점: 미선택</span>
@@ -146,24 +198,33 @@
                 </div>
                 <div id="branch-list" class="space-y-1.5"></div>
             </div>
-            <div id="panel-entrances" class="hidden space-y-2"><div id="entrance-list" class="space-y-2"></div></div>
+
+            <div id="panel-entrances" class="hidden space-y-2">
+                <div id="entrance-list" class="space-y-2"></div>
+            </div>
+
             <div id="panel-presets" class="hidden space-y-1.5">
-                <button onclick="applyPresetRoute('preset_baegun_classic')" class="w-full text-left p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-200">1. 북한산 최단 정상 (북한산성→백운대→우이동)</button>
-                <button onclick="applyPresetRoute('preset_bibong_ridge')" class="w-full text-left p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-200">2. 비봉능선 암릉 종주 (불광→비봉→사모바위→구기)</button>
-                <button onclick="applyPresetRoute('preset_dobong_main')" class="w-full text-left p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-200">3. 도봉산 핵심 순환 (도봉→마당바위→신선대→원도봉)</button>
-                <button onclick="applyPresetRoute('preset_obong_songchu')" class="w-full text-left p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-200">4. 오봉·여성봉 조망 코스 (송추→오봉→우이암)</button>
-                <button onclick="applyPresetRoute('preset_grand_traverse')" class="w-full text-left p-2.5 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-amber-200">5. 북한산·도봉산 대종주 (구기→백운대→우이령→도봉)</button>
+                <button onclick="applyPresetRoute('preset_baegun_classic')" class="w-full text-left p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-amber-200">1. 북한산 최단 정상 (북한산성→백운대→우이동)</button>
+                <button onclick="applyPresetRoute('preset_bibong_ridge')" class="w-full text-left p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-amber-200">2. 비봉능선 암릉 종주 (불광→비봉→사모바위→구기)</button>
+                <button onclick="applyPresetRoute('preset_dobong_main')" class="w-full text-left p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-amber-200">3. 도봉산 핵심 순환 (도봉→마당바위→신선대→원도봉)</button>
+                <button onclick="applyPresetRoute('preset_obong_songchu')" class="w-full text-left p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-amber-200">4. 오봉·여성봉 조망 코스 (송추→오봉→우이암)</button>
+                <button onclick="applyPresetRoute('preset_grand_traverse')" class="w-full text-left p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-amber-200">5. 북한산·도봉산 대종주 (구기→백운대→우이령→도봉)</button>
             </div>
         </div>
     </section>
 
     <div id="toast-box" class="fixed top-36 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-opacity duration-300 w-[88%] max-w-sm text-center">
-        <div class="glass-panel px-4 py-2 rounded-full border border-emerald-400/60 text-xs font-bold text-emerald-200">
+        <div class="glass-panel px-4 py-2 rounded-full border border-emerald-400/60 text-xs font-bold text-emerald-200 shadow-2xl">
             <span id="toast-msg">메시지</span>
         </div>
     </div>
 
     <script>
+        /**
+         * ============================================================================
+         * 1. 국립공원 입체 안내판 노이즈 & 수관·화강암 질감 텍스처
+         * ============================================================================
+         */
         function showDiagError(msg) {
             const box = document.getElementById('diag-banner');
             document.getElementById('diag-reason').textContent = msg;
@@ -175,6 +236,7 @@
             const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
             return s - Math.floor(s);
         }
+
         function valueNoise(x, z) {
             const ix = Math.floor(x), iz = Math.floor(z);
             const fx = x - ix, fz = z - iz;
@@ -182,20 +244,22 @@
             const a = hash2D(ix, iz), b = hash2D(ix + 1, iz), c = hash2D(ix, iz + 1), d = hash2D(ix + 1, iz + 1);
             return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
         }
+
         function ridgedFBM(x, z, octaves = 4) {
             let sum = 0, amp = 0.5, freq = 0.085, weight = 1.0;
             for (let i = 0; i < octaves; i++) {
                 let n = 1.0 - Math.abs(valueNoise(x * freq, z * freq) * 2.0 - 1.0);
                 n = n * n * weight;
-                weight = Math.max(0.2, Math.min(1.0, n * 1.8));
+                weight = Math.max(0.25, Math.min(1.0, n * 1.75));
                 sum += n * amp;
-                freq *= 2.12;
-                amp *= 0.48;
+                freq *= 2.1;
+                amp *= 0.47;
             }
             return sum;
         }
+
         function fbmNoise(x, z, octaves = 3) {
-            let sum = 0, amp = 0.5, freq = 0.12;
+            let sum = 0, amp = 0.5, freq = 0.11;
             for (let i = 0; i < octaves; i++) {
                 sum += valueNoise(x * freq, z * freq) * amp;
                 freq *= 2.05;
@@ -203,36 +267,99 @@
             }
             return sum;
         }
+
         function gpsToWorldXZ(lat, lon) {
-            return { x: ((lon - 126.9780) / 0.0575) * 35 + 4, z: ((37.6587 - lat) / 0.0308) * 31 - 12 };
+            return {
+                x: ((lon - 126.9780) / 0.0575) * 35 + 4,
+                z: ((37.6587 - lat) / 0.0308) * 31 - 12
+            };
         }
 
+        function createDioramaDetailTexture() {
+            const size = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#dcdcdc';
+            ctx.fillRect(0, 0, size, size);
+
+            for (let i = 0; i < 16000; i++) {
+                const x = Math.random() * size;
+                const y = Math.random() * size;
+                const r = 1.1 + Math.random() * 2.1;
+                const shade = Math.floor(175 + Math.random() * 80);
+                ctx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 0.26)`;
+                ctx.beginPath();
+                ctx.arc(x, y, r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            ctx.strokeStyle = 'rgba(85, 90, 88, 0.16)';
+            ctx.lineWidth = 0.8;
+            for (let i = 0; i < 600; i++) {
+                const x = Math.random() * size;
+                const y = Math.random() * size;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x + (Math.random() - 0.5) * 14, y + (Math.random() - 0.5) * 14);
+                ctx.stroke();
+            }
+
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(16, 18);
+            return tex;
+        }
+
+        /**
+         * ============================================================================
+         * 2. 국립공원 전 권역 데이터 (암봉·V자계곡·둘레길·11개 입구 대중교통·분기점)
+         * ============================================================================
+         */
         const PARK_DATA = {
-            terrainFeatures: [
-                { name: '백운대', x: 4, z: -12, alt: 836.5, radius: 13.0, sharpness: 1.75, isPeak: true },
-                { name: '인수봉', x: 12, z: -15, alt: 810.5, radius: 8.8, sharpness: 2.2, isPeak: true },
-                { name: '만경대', x: 9, z: -6, alt: 799.5, radius: 10.2, sharpness: 1.65, isPeak: true },
-                { name: '노적봉', x: -2, z: -4, alt: 716.0, radius: 9.8, sharpness: 1.55, isPeak: true },
-                { name: '원효봉', x: -13, z: -11, alt: 505.0, radius: 11.5, sharpness: 1.35, isPeak: true },
-                { name: '의상봉', x: -18, z: 1, alt: 502.0, radius: 10.5, sharpness: 1.4, isPeak: true },
-                { name: '문수봉', x: -1, z: 17, alt: 727.0, radius: 12.8, sharpness: 1.5, isPeak: true },
-                { name: '보현봉', x: 7, z: 23, alt: 714.0, radius: 10.8, sharpness: 1.65, isPeak: true },
-                { name: '비봉', x: -15, z: 22, alt: 560.0, radius: 10.0, sharpness: 1.6, isPeak: true },
-                { name: '사모바위', x: -11, z: 20, alt: 550.0, radius: 8.5, sharpness: 1.4, isPeak: true },
-                { name: '향로봉', x: -23, z: 28, alt: 535.0, radius: 10.5, sharpness: 1.45, isPeak: true },
-                { name: '족두리봉', x: -31, z: 36, alt: 370.0, radius: 9.8, sharpness: 1.5, isPeak: true },
-                { name: '자운봉', x: 14, z: -43, alt: 739.5, radius: 11.5, sharpness: 1.85, isPeak: true },
-                { name: '선인봉', x: 20, z: -43, alt: 708.0, radius: 8.8, sharpness: 2.1, isPeak: true },
-                { name: '신선대', x: 11, z: -44, alt: 726.0, radius: 10.2, sharpness: 1.7, isPeak: true },
-                { name: '오봉', x: -3, z: -41, alt: 660.0, radius: 11.0, sharpness: 1.65, isPeak: true },
-                { name: '우이암', x: 15, z: -31, alt: 542.0, radius: 9.8, sharpness: 1.6, isPeak: true },
-                { name: '사패산', x: 12, z: -57, alt: 552.0, radius: 12.2, sharpness: 1.4, isPeak: true },
-                { name: '북한산성계곡', x: -8, z: -7, alt: -225, radius: 10.5, isValley: true },
-                { name: '우이계곡', x: 22, z: -12, alt: -210, radius: 10.0, isValley: true },
-                { name: '정릉계곡', x: 17, z: 24, alt: -185, radius: 10.0, isValley: true },
-                { name: '구기계곡', x: -6, z: 31, alt: -190, radius: 10.0, isValley: true },
-                { name: '도봉계곡', x: 28, z: -43, alt: -225, radius: 11.0, isValley: true },
-                { name: '송추계곡', x: -18, z: -44, alt: -205, radius: 10.5, isValley: true }
+            peaks: [
+                { name: '백운대', en: 'Baegundae Peak', alt: 836.5, x: 4, z: -12, baseR: 20.0, spireR: 5.2, spireH: 175 },
+                { name: '인수봉', en: 'Insubong Peak', alt: 810.5, x: 12, z: -15, baseR: 15.0, spireR: 3.9, spireH: 190 },
+                { name: '만경대', en: 'Mangyeongdae Peak', alt: 799.5, x: 9, z: -6, baseR: 17.0, spireR: 4.8, spireH: 150 },
+                { name: '노적봉', en: 'Nojeokbong Peak', alt: 716.0, x: -2, z: -4, baseR: 16.0, spireR: 4.5, spireH: 130 },
+                { name: '원효봉', en: 'Wonhyobong Peak', alt: 505.0, x: -13, z: -11, baseR: 17.0, spireR: 4.8, spireH: 95 },
+                { name: '의상봉', en: 'Uisangbong Peak', alt: 502.0, x: -18, z: 1, baseR: 16.0, spireR: 4.5, spireH: 95 },
+                { name: '문수봉', en: 'Munsubong Peak', alt: 727.0, x: -1, z: 17, baseR: 19.5, spireR: 5.2, spireH: 140 },
+                { name: '보현봉', en: 'Bohyeonbong Peak', alt: 714.0, x: 7, z: 23, baseR: 17.0, spireR: 4.6, spireH: 145 },
+                { name: '비봉', en: 'Bibong Peak', alt: 560.0, x: -15, z: 22, baseR: 15.5, spireR: 4.2, spireH: 120 },
+                { name: '사모바위', en: 'Samobawi Rock', alt: 550.0, x: -11, z: 20, baseR: 14.0, spireR: 4.0, spireH: 100 },
+                { name: '향로봉', en: 'Hyangnobong Peak', alt: 535.0, x: -23, z: 28, baseR: 16.0, spireR: 4.5, spireH: 110 },
+                { name: '족두리봉', en: 'Jokduribong Peak', alt: 370.0, x: -31, z: 36, baseR: 15.0, spireR: 4.0, spireH: 100 },
+                { name: '자운봉', en: 'Jaunbong Peak', alt: 739.5, x: 14, z: -43, baseR: 18.0, spireR: 4.8, spireH: 185 },
+                { name: '신선대', en: 'Sinseondae Peak', alt: 726.0, x: 11, z: -44, baseR: 16.5, spireR: 4.4, spireH: 170 },
+                { name: '만장봉', en: 'Manjangbong Peak', alt: 718.0, x: 17, z: -41, baseR: 15.0, spireR: 4.1, spireH: 175 },
+                { name: '선인봉', en: 'Seoninbong Peak', alt: 708.0, x: 20, z: -43, baseR: 14.5, spireR: 3.8, spireH: 190 },
+                { name: '포대정상', en: 'Podae Peak', alt: 690.0, x: 14, z: -49, baseR: 15.0, spireR: 4.2, spireH: 138 },
+                { name: '오봉', en: 'Obong Peak', alt: 660.0, x: -3, z: -41, baseR: 17.5, spireR: 4.8, spireH: 165 },
+                { name: '우이암', en: 'Uiam Rock', alt: 542.0, x: 15, z: -31, baseR: 15.5, spireR: 4.1, spireH: 145 },
+                { name: '사패산', en: 'Sapaesan Mt.', alt: 552.0, x: 12, z: -57, baseR: 18.5, spireR: 5.0, spireH: 115 }
+            ],
+            zoneBanners: [
+                { name: '도봉지구', x: 29, z: -33, alt: 370 },
+                { name: '송추지구', x: -16, z: -48, alt: 410 },
+                { name: '북한산성지구', x: -16, z: -8, alt: 390 },
+                { name: '정릉·구기지구', x: 6, z: 28, alt: 380 }
+            ],
+            streams: [
+                [ [19, -42], [25, -43], [31, -43], [39, -43], [46, -43] ],
+                [ [20, -37], [26, -37], [32, -36], [40, -36] ],
+                [ [22, -50], [28, -53], [34, -56], [42, -58] ],
+                [ [-6, -42], [-16, -44], [-26, -44], [-36, -45] ],
+                [ [10, -12], [20, -13], [30, -13], [40, -13] ],
+                [ [2, -9], [-10, -8], [-19, -9], [-29, -9], [-39, -9] ],
+                [ [10, 15], [18, 22], [27, 31], [35, 37] ],
+                [ [-1, 20], [-4, 30], [-7, 42], [-10, 50] ]
+            ],
+            pinkDulegil: [
+                [ [41, -55], [42, -43], [37, -30], [36, -15], [35, 3], [31, 28], [16, 40], [-7, 46], [-36, 46], [-38, 18], [-33, -8], [-33, -38], [-15, -60], [18, -62], [41, -55] ]
             ],
             nodes: {
                 'ent_sanseong': { id: 'ent_sanseong', name: '북한산성 탐방지원센터', type: 'entrance', x: -29, z: -9, alt: 160, transit: { subway: '3호선 구파발역 1번 출구 (버스 12분)', bus: '북한산성입구 (704, 34번)', walkDist: '650m', walkTime: '도보 10분' } },
@@ -314,120 +441,158 @@
             }
         };
 
-        const AppState = { selectedEntranceId: null, pathNodeIds: [], pathEdges: [], showPeakLabels: true, elevationExaggeration: 1.38, cameraAnim: null, isDaylight: true, gpsWatchId: null, userPos: null, nearestNodeId: null, simStepIndex: 0 };
-        let scene, camera, renderer, controls, skyDome, sunLight, hemiLight, terrainMesh, fullNetworkGroup, activeRouteGroup, candidateRouteGroup, nodeMarkersGroup;
+        const AppState = {
+            selectedEntranceId: null,
+            pathNodeIds: [],
+            pathEdges: [],
+            showPeakLabels: true,
+            cameraAnim: null,
+            isDaylight: true,
+            gpsWatchId: null,
+            userPos: null,
+            nearestNodeId: null,
+            simStepIndex: 0
+        };
+
+        let scene, camera, renderer, controls, sunLight, hemiLight, terrainMesh;
+        let fullNetworkGroup, activeRouteGroup, candidateRouteGroup, nodeMarkersGroup;
         let userGpsMarker = null, userGpsLabelEl = null;
         const labelRegistry = [], floatingCardsRegistry = [];
 
-        function altToWorldY(alt) { return Math.max(0.15, (alt - 90) * 0.032 * AppState.elevationExaggeration); }
-        function getTerrainElevation(x, z) {
-            const distB = Math.hypot(x + 2, z - 8), distD = Math.hypot(x - 10, z + 44);
-            let alt = 105 + Math.max(0, (50 - distB) * 1.48) + Math.max(0, (44 - distD) * 1.48);
-            const wx = x + (fbmNoise(x * 0.6, z * 0.6, 2) - 0.5) * 4.0;
-            const wz = z + (fbmNoise(x * 0.6 + 19, z * 0.6 + 7, 2) - 0.5) * 4.0;
-            for (const f of PARK_DATA.terrainFeatures) {
-                const dx = wx - f.x, dz = wz - f.z;
-                const inf = Math.exp(-Math.pow((dx * dx + dz * dz) / (f.radius * f.radius), f.sharpness || 1.35));
-                alt += f.isValley ? f.alt * inf : (f.alt - 120) * inf;
-            }
-            const mask = Math.min(1.0, Math.max(0.0, (alt - 175) / 360));
-            alt += (ridgedFBM(x + 12, z - 8, 4) * 65 + fbmNoise(x * 2.2, z * 2.2, 2) * 15 - 16) * mask;
-            return Math.max(95, alt);
+        function altToWorldY(alt) {
+            return Math.max(0.1, (alt - 95) * 0.032);
         }
 
-        function buildRealisticTerrainMesh() {
-            const geometry = new THREE.PlaneGeometry(124, 144, 150, 175);
+        function getTerrainElevation(x, z) {
+            const distB = Math.hypot(x + 2, z - 8);
+            const distD = Math.hypot(x - 10, z + 44);
+            let alt = 105 + Math.max(0, (56 - distB) * 1.9) + Math.max(0, (50 - distD) * 1.9);
+
+            const warpX = x + (fbmNoise(x * 0.45, z * 0.45, 3) - 0.5) * 5.2;
+            const warpZ = z + (fbmNoise(x * 0.45 + 17, z * 0.45 + 11, 3) - 0.5) * 5.2;
+
+            for (const p of PARK_DATA.peaks) {
+                const dx = warpX - p.x;
+                const dz = warpZ - p.z;
+                const d2 = dx * dx + dz * dz;
+                const baseInf = Math.exp(-Math.pow(d2 / (p.baseR * p.baseR), 1.0));
+                alt += (p.alt - 135) * baseInf;
+
+                const rockNoise = 0.78 + 0.44 * valueNoise(x * 1.55, z * 1.55);
+                const spireInf = Math.exp(-Math.pow(d2 / ((p.spireR * 1.25) ** 2), 1.48));
+                alt += (p.spireH * 1.22 * rockNoise) * spireInf;
+            }
+
+            // V자형 계곡 골짜기
+            for (const stream of PARK_DATA.streams) {
+                for (let i = 0; i < stream.length - 1; i++) {
+                    const [x1, z1] = stream[i], [x2, z2] = stream[i + 1];
+                    const l2 = (x2 - x1) ** 2 + (z2 - z1) ** 2;
+                    let t = ((x - x1) * (x2 - x1) + (z - z1) * (z2 - z1)) / Math.max(0.01, l2);
+                    t = Math.max(0, Math.min(1, t));
+                    const px = x1 + t * (x2 - x1), pz = z1 + t * (z2 - z1);
+                    const d = Math.hypot(x - px, z - pz);
+                    alt -= 140 * Math.exp(-d / 3.6);
+                }
+            }
+
+            const ridgeMask = Math.min(1.0, Math.max(0.0, (alt - 145) / 300));
+            const primaryRidge = ridgedFBM(x * 1.2 + 12, z * 1.2 - 8, 4) * 94;
+            const cragDetail = (valueNoise(x * 3.0, z * 3.0) - 0.5) * 24;
+            alt += (primaryRidge + cragDetail - 18) * ridgeMask;
+
+            return Math.max(90, alt);
+        }
+
+        function buildDioramaTerrainMesh() {
+            const geometry = new THREE.PlaneGeometry(136, 156, 180, 205);
             geometry.rotateX(-Math.PI / 2);
             geometry.translate(0, 0, -8);
+
             const posAttr = geometry.attributes.position;
-            for (let i = 0; i < posAttr.count; i++) posAttr.setY(i, altToWorldY(getTerrainElevation(posAttr.getX(i), posAttr.getZ(i))));
+            for (let i = 0; i < posAttr.count; i++) {
+                posAttr.setY(i, altToWorldY(getTerrainElevation(posAttr.getX(i), posAttr.getZ(i))));
+            }
             geometry.computeVertexNormals();
-            const normAttr = geometry.attributes.normal, colors = [];
-            const cValley = new THREE.Color(0x1f3b26), cMid = new THREE.Color(0x365732), cRidge = new THREE.Color(0x5d6948), cGranite = new THREE.Color(0x9da3a8), cCliff = new THREE.Color(0xd2d6d9), cBase = new THREE.Color(0x4b5550), finalColor = new THREE.Color();
+
+            const normAttr = geometry.attributes.normal;
+            const colors = [];
+
+            // 눈부신 흰색 반사를 줄이고 차분한 자연 화강암 회갈색 + 선명한 입체 수림 색감 적용
+            const cDeepCanyon = new THREE.Color(0x0c2918);
+            const cForestDark = new THREE.Color(0x1f5627);
+            const cForestMid = new THREE.Color(0x367d34);
+            const cRidgeLime = new THREE.Color(0x6db349);
+            const cRockShadow = new THREE.Color(0x646865);
+            const cRockWarm = new THREE.Color(0xc5c3be);
+            const finalColor = new THREE.Color();
 
             for (let i = 0; i < posAttr.count; i++) {
-                const x = posAttr.getX(i), z = posAttr.getZ(i), alt = getTerrainElevation(x, z);
-                const slope = 1.0 - Math.max(0, Math.min(1, normAttr.getY(i)));
-                const grain = fbmNoise(x * 3.2, z * 3.2, 2);
-                const rock = Math.min(1, Math.max(0, (slope - 0.14) * 3.8 + (alt - 510) / 260 + (grain - 0.45) * 0.45));
-                if (alt < 165 && slope < 0.08) finalColor.copy(cBase).lerp(cValley, 0.5);
-                else if (alt < 360) finalColor.copy(cValley).lerp(cMid, (alt - 165) / 195);
-                else finalColor.copy(cMid).lerp(cRidge, Math.min(1, (alt - 360) / 220));
-                if (rock > 0.05) finalColor.lerp(cGranite.clone().lerp(cCliff, Math.min(1, slope * 1.8)), rock);
-                finalColor.multiplyScalar(0.86 + 0.28 * valueNoise(x * 4.5, z * 4.5));
+                const x = posAttr.getX(i), z = posAttr.getZ(i);
+                const alt = getTerrainElevation(x, z);
+                const ny = normAttr.getY(i);
+                const slope = 1.0 - Math.max(0, Math.min(1, ny));
+                const crag = fbmNoise(x * 4.0, z * 4.0, 2);
+
+                const altRock = Math.max(0, (alt - 510) / 260);
+                const slopeRock = Math.max(0, (slope - 0.125) * 4.6);
+                const rock = Math.min(1, Math.max(0, altRock * 0.68 + slopeRock * 0.82 + (crag - 0.48) * 0.32));
+
+                if (alt < 190) {
+                    finalColor.copy(cDeepCanyon).lerp(cForestDark, Math.max(0, (alt - 95) / 95));
+                } else if (alt < 340) {
+                    finalColor.copy(cForestDark).lerp(cForestMid, (alt - 190) / 150);
+                } else {
+                    finalColor.copy(cForestMid).lerp(cRidgeLime, Math.min(1, (alt - 340) / 240));
+                }
+
+                if (rock > 0.08) {
+                    const granite = cRockShadow.clone().lerp(cRockWarm, Math.min(1, altRock * 1.15 + crag * 0.38));
+                    finalColor.lerp(granite, Math.min(0.95, rock));
+                }
+
+                finalColor.multiplyScalar(0.78 + 0.38 * valueNoise(x * 4.8, z * 4.8));
                 colors.push(finalColor.r, finalColor.g, finalColor.b);
             }
+
             geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-            terrainMesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.03 }));
+            const detailTex = createDioramaDetailTexture();
+
+            terrainMesh = new THREE.Mesh(
+                geometry,
+                new THREE.MeshStandardMaterial({
+                    vertexColors: true,
+                    map: detailTex,
+                    bumpMap: detailTex,
+                    bumpScale: 0.24,
+                    roughness: 0.94,
+                    metalness: 0.02,
+                    flatShading: true
+                })
+            );
+            terrainMesh.receiveShadow = true;
+            terrainMesh.castShadow = true;
             scene.add(terrainMesh);
         }
 
-        function initThreeJS() {
-            if (typeof THREE === 'undefined') {
-                showDiagError('외부 3D 그래픽 라이브러리(Three.js)가 로드되지 않았습니다. 아이폰 Safari에서 광고 차단기(AdGuard 등)를 끄거나 Wi-Fi/LTE를 전환한 뒤 새로고침하세요.');
-                return false;
+        function createSurfaceTube(coords, colorHex, radius, liftY = 0.24, closed = false) {
+            const pts = [];
+            for (let i = 0; i < coords.length - 1; i++) {
+                const [x1, z1] = coords[i], [x2, z2] = coords[i + 1];
+                const steps = 14;
+                for (let s = 0; s <= steps; s++) {
+                    if (i > 0 && s === 0) continue;
+                    const t = s / steps;
+                    const x = x1 + (x2 - x1) * t;
+                    const z = z1 + (z2 - z1) * t;
+                    pts.push(new THREE.Vector3(x, altToWorldY(getTerrainElevation(x, z)) + liftY, z));
+                }
             }
-            const container = document.getElementById('canvas-container');
-            const w = container.clientWidth || window.innerWidth;
-            const h = container.clientHeight || window.innerHeight;
-
-            scene = new THREE.Scene();
-            scene.background = new THREE.Color(0xb8d4ee);
-            scene.fog = new THREE.FogExp2(0xc4dcf2, 0.0024);
-
-            camera = new THREE.PerspectiveCamera(46, w / h, 0.1, 1000);
-            camera.position.set(10, 88, 98);
-
-            try {
-                renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
-            } catch (e) {
-                showDiagError('아이폰 Safari의 WebGL 그래픽 초기화에 실패했습니다. Safari 앱을 완전히 닫았다가 다시 열어주세요.');
-                return false;
-            }
-            renderer.setSize(w, h);
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-            container.appendChild(renderer.domElement);
-
-            if (typeof THREE.OrbitControls !== 'undefined') {
-                controls = new THREE.OrbitControls(camera, renderer.domElement);
-                controls.enableDamping = true;
-                controls.dampingFactor = 0.07;
-                controls.maxPolarAngle = Math.PI / 2.1;
-                controls.minDistance = 16;
-                controls.maxDistance = 200;
-                controls.target.set(2, 6, -12);
-                controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
-            }
-
-            hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x2d3b2c, 0.95);
-            scene.add(hemiLight);
-            sunLight = new THREE.DirectionalLight(0xfffbeb, 1.45);
-            sunLight.position.set(68, 92, 54);
-            scene.add(sunLight);
-
-            buildRealisticTerrainMesh();
-
-            fullNetworkGroup = new THREE.Group();
-            candidateRouteGroup = new THREE.Group();
-            activeRouteGroup = new THREE.Group();
-            nodeMarkersGroup = new THREE.Group();
-            scene.add(fullNetworkGroup, candidateRouteGroup, activeRouteGroup, nodeMarkersGroup);
-
-            PARK_DATA.edges.forEach(edge => {
-                const curve = createTrailCurve(edge.from, edge.to, edge.waypoints);
-                fullNetworkGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.15, 5, false), new THREE.MeshBasicMaterial({ color: 0xfef3c7, transparent: true, opacity: 0.45 })));
-            });
-
-            buildMarkersAndLabels();
-            populateDestinationSelect();
-            document.getElementById('gps-status-text').textContent = '3D 지형 로드 완료 · 현위치 버튼으로 탐색';
-            window.addEventListener('resize', () => {
-                const nw = container.clientWidth || window.innerWidth, nh = container.clientHeight || window.innerHeight;
-                camera.aspect = nw / nh;
-                camera.updateProjectionMatrix();
-                renderer.setSize(nw, nh);
-            });
-            return true;
+            const curve = new THREE.CatmullRomCurve3(pts, closed);
+            return new THREE.Mesh(
+                new THREE.TubeGeometry(curve, pts.length * 2, radius, 6, closed),
+                new THREE.MeshBasicMaterial({ color: colorHex })
+            );
         }
 
         function createTrailCurve(fromId, toId, waypoints = []) {
@@ -439,46 +604,163 @@
                 for (let s = 0; s <= 12; s++) {
                     if (i > 0 && s === 0) continue;
                     const t = s / 12, x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
-                    points.push(new THREE.Vector3(x, altToWorldY(getTerrainElevation(x, z)) + 0.36, z));
+                    points.push(new THREE.Vector3(x, altToWorldY(getTerrainElevation(x, z)) + 0.28, z));
                 }
             }
             return new THREE.CatmullRomCurve3(points);
         }
 
-        function buildMarkersAndLabels() {
-            const labelsLayer = document.getElementById('labels-layer');
-            PARK_DATA.terrainFeatures.filter(f => f.isPeak).forEach(peak => {
-                const terrainAlt = getTerrainElevation(peak.x, peak.z);
-                const el = document.createElement('div');
-                el.className = 'marker-label peak-label flex flex-col items-center';
-                el.innerHTML = `<div class="px-1.5 py-0.5 rounded bg-slate-950/80 border border-white/25 text-[9px] font-bold text-white whitespace-nowrap"><span class="text-amber-400">▲</span>${peak.name} ${Math.round(peak.alt)}m</div>`;
-                labelsLayer.appendChild(el);
-                labelRegistry.push({ el, x: peak.x, z: peak.z, alt: terrainAlt, offsetY: 1.0, type: 'peak' });
+        function initThreeJS() {
+            if (typeof THREE === 'undefined') {
+                showDiagError('외부 3D 그래픽 라이브러리(Three.js)가 로드되지 않았습니다. Wi-Fi/LTE 상태를 확인 후 새로고침하세요.');
+                return false;
+            }
+            const container = document.getElementById('canvas-container');
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || window.innerHeight;
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x14261a);
+
+            camera = new THREE.PerspectiveCamera(42, w / h, 0.1, 1000);
+            camera.position.set(16, 76, 92);
+
+            try {
+                renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            } catch (e) {
+                showDiagError('아이폰 Safari WebGL 초기화에 실패했습니다. Safari 앱을 완전히 닫았다가 다시 열어주세요.');
+                return false;
+            }
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.04;
+            container.appendChild(renderer.domElement);
+
+            if (typeof THREE.OrbitControls !== 'undefined') {
+                controls = new THREE.OrbitControls(camera, renderer.domElement);
+                controls.enableDamping = true;
+                controls.dampingFactor = 0.06;
+                controls.maxPolarAngle = Math.PI / 2.12;
+                controls.minDistance = 14;
+                controls.maxDistance = 210;
+                controls.target.set(2, 4, -12);
+                controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+            }
+
+            hemiLight = new THREE.HemisphereLight(0xdcfce7, 0x091a0f, 0.56);
+            scene.add(hemiLight);
+
+            sunLight = new THREE.DirectionalLight(0xfffbeb, 1.72);
+            sunLight.position.set(80, 56, 40);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 10;
+            sunLight.shadow.camera.far = 260;
+            const d = 84;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            sunLight.shadow.bias = -0.0005;
+            scene.add(sunLight);
+
+            buildDioramaTerrainMesh();
+
+            fullNetworkGroup = new THREE.Group();
+            candidateRouteGroup = new THREE.Group();
+            activeRouteGroup = new THREE.Group();
+            nodeMarkersGroup = new THREE.Group();
+            scene.add(fullNetworkGroup, candidateRouteGroup, activeRouteGroup, nodeMarkersGroup);
+
+            // 파란 계곡 물줄기 + 분홍 둘레길 + 주황 탐방로
+            PARK_DATA.streams.forEach(s => fullNetworkGroup.add(createSurfaceTube(s, 0x38bdf8, 0.22, 0.16, false)));
+            PARK_DATA.pinkDulegil.forEach(d => fullNetworkGroup.add(createSurfaceTube(d, 0xec4899, 0.26, 0.24, true)));
+            PARK_DATA.edges.forEach(edge => {
+                const curve = createTrailCurve(edge.from, edge.to, edge.waypoints);
+                fullNetworkGroup.add(new THREE.Mesh(
+                    new THREE.TubeGeometry(curve, 24, 0.19, 6, false),
+                    new THREE.MeshBasicMaterial({ color: 0xf97316 })
+                ));
             });
 
+            buildMarkersAndLabels();
+            populateDestinationSelect();
+            document.getElementById('gps-status-text').textContent = '조감 지형 로드 완료 · 현위치 탐색';
+
+            window.addEventListener('resize', () => {
+                const nw = container.clientWidth || window.innerWidth;
+                const nh = container.clientHeight || window.innerHeight;
+                camera.aspect = nw / nh;
+                camera.updateProjectionMatrix();
+                renderer.setSize(nw, nh);
+            });
+            return true;
+        }
+
+        function buildMarkersAndLabels() {
+            const labelsLayer = document.getElementById('labels-layer');
+
+            // 분홍색 지구 배지
+            PARK_DATA.zoneBanners.forEach(zb => {
+                const el = document.createElement('div');
+                el.className = 'zone-pill px-3.5 py-1 rounded-full text-xs font-black text-white tracking-wider';
+                el.textContent = zb.name;
+                labelsLayer.appendChild(el);
+                labelRegistry.push({ el, x: zb.x, z: zb.z, alt: zb.alt, offsetY: 1.4, type: 'zone' });
+            });
+
+            // 봉우리 라벨 (국문 + 영문 병기)
+            PARK_DATA.peaks.forEach(p => {
+                const terrainAlt = getTerrainElevation(p.x, p.z);
+                const el = document.createElement('div');
+                el.className = 'marker-label peak-label text-center';
+                el.innerHTML = `
+                    <div class="text-[10.5px] font-black text-white leading-tight">${p.name} <span class="text-[9px] font-bold text-amber-300">(${p.alt}m)</span></div>
+                    <div class="text-[7px] font-semibold text-slate-300 leading-none">${p.en}</div>
+                `;
+                labelsLayer.appendChild(el);
+                labelRegistry.push({ el, x: p.x, z: p.z, alt: terrainAlt, offsetY: 0.7, type: 'peak' });
+            });
+
+            // 11개 탐방지원센터 + 주요 분기점·정상
             Object.values(PARK_DATA.nodes).forEach(node => {
                 const terrainAlt = getTerrainElevation(node.x, node.z);
                 const isEntrance = node.type === 'entrance', isSummit = node.type === 'summit';
+
                 const mesh = new THREE.Mesh(
-                    new THREE.SphereGeometry(isEntrance ? 0.95 : (isSummit ? 0.9 : 0.65), 12, 12),
-                    new THREE.MeshStandardMaterial({ color: isEntrance ? 0x10b981 : (isSummit ? 0xf43f5e : 0xfbbf24), emissive: isEntrance ? 0x059669 : (isSummit ? 0xe11d48 : 0xd97706), emissiveIntensity: 0.75 })
+                    new THREE.SphereGeometry(isEntrance ? 0.92 : (isSummit ? 0.85 : 0.58), 12, 12),
+                    new THREE.MeshStandardMaterial({
+                        color: isEntrance ? 0x10b981 : (isSummit ? 0xf43f5e : 0xfbbf24),
+                        emissive: isEntrance ? 0x059669 : (isSummit ? 0xe11d48 : 0xd97706),
+                        emissiveIntensity: 0.75
+                    })
                 );
-                mesh.position.set(node.x, altToWorldY(terrainAlt) + 0.45, node.z);
+                mesh.position.set(node.x, altToWorldY(terrainAlt) + 0.36, node.z);
                 nodeMarkersGroup.add(mesh);
 
                 const el = document.createElement('div');
                 el.className = 'marker-label flex flex-col items-center';
                 el.onclick = (e) => { e.stopPropagation(); handleNodeClick(node.id); };
+
                 if (isEntrance) {
                     const shortName = node.name.replace(' 탐방지원센터', '');
-                    el.innerHTML = `<div class="px-2 py-0.5 rounded-xl bg-emerald-950/95 border border-emerald-400 text-emerald-100 text-[9px] font-bold whitespace-nowrap flex flex-col items-center"><span>START · ${shortName}</span><span class="text-[8px] text-emerald-300">🚌 ${node.transit.bus.split(' (')[0]} (${node.transit.walkDist})</span></div>`;
+                    el.innerHTML = `
+                        <div class="px-2 py-0.5 rounded-xl bg-emerald-950/95 border border-emerald-400 text-emerald-100 text-[9px] font-bold whitespace-nowrap flex flex-col items-center shadow">
+                            <span>ⓘ ${shortName}</span>
+                            <span class="text-[8px] text-emerald-300">🚌 ${node.transit.bus.split(' (')[0]} (${node.transit.walkDist})</span>
+                        </div>
+                    `;
                 } else if (isSummit) {
-                    el.innerHTML = `<div class="px-2 py-0.5 rounded-xl bg-rose-950/95 border border-rose-400 text-rose-200 text-[9px] font-bold whitespace-nowrap">🚩 ${node.name}</div>`;
+                    el.innerHTML = `<div class="px-2 py-0.5 rounded-xl bg-rose-950/95 border border-rose-400 text-rose-200 text-[9px] font-bold whitespace-nowrap shadow">🚩 ${node.name}</div>`;
                 } else {
-                    el.innerHTML = `<div class="px-1.5 py-0.5 rounded-lg bg-slate-900/90 border border-amber-400/60 text-amber-200 text-[9px] font-semibold whitespace-nowrap">${node.name}</div>`;
+                    el.innerHTML = `<div class="px-1.5 py-0.5 rounded-lg bg-slate-950/90 border border-amber-400/60 text-amber-200 text-[8.5px] font-semibold whitespace-nowrap shadow">${node.name}</div>`;
                 }
                 labelsLayer.appendChild(el);
-                labelRegistry.push({ el, x: node.x, z: node.z, alt: terrainAlt, offsetY: 0.95, type: 'node', id: node.id });
+                labelRegistry.push({ el, x: node.x, z: node.z, alt: terrainAlt, offsetY: 0.65, type: 'node', id: node.id });
             });
         }
 
@@ -489,7 +771,7 @@
             const junctions = Object.values(PARK_DATA.nodes).filter(n => n.type === 'junction');
             sel.innerHTML = `<option value="">🎯 목적지 선택 (최단 경로 안내)...</option>
                 <optgroup label="🚩 주요 정상">${summits.map(n => `<option value="${n.id}">${n.name}</option>`).join('')}</optgroup>
-                <optgroup label="🏁 하산 탐방지원센터">${entrances.map(n => `<option value="${n.id}">${n.name} · ${n.transit.bus.split(' (')[0]}</option>`).join('')}</optgroup>
+                <optgroup label="🏁 하산 탐방지원센터 (대중교통 연계)">${entrances.map(n => `<option value="${n.id}">${n.name} · ${n.transit.bus.split(' (')[0]}</option>`).join('')}</optgroup>
                 <optgroup label="🔀 주요 분기점">${junctions.map(n => `<option value="${n.id}">${n.name} (${n.alt}m)</option>`).join('')}</optgroup>`;
         }
 
@@ -526,6 +808,7 @@
             { x: 6, z: -9, label: '위문(백운봉암문) 도착' },
             { x: 4, z: -12, label: '백운대 정상 (836.5m)' }
         ];
+
         function simulateGPSWalk() {
             const pt = SIM_TRACK[AppState.simStepIndex % SIM_TRACK.length];
             AppState.simStepIndex++;
@@ -535,28 +818,41 @@
         function updateUserLocation(x, z, alt, accuracy, isSim, simLabel = '') {
             AppState.userPos = { x, z, alt, accuracy, isSim };
             let minD = Infinity, closestId = null;
-            Object.values(PARK_DATA.nodes).forEach(n => { const d = Math.hypot(n.x - x, n.z - z); if (d < minD) { minD = d; closestId = n.id; } });
+            Object.values(PARK_DATA.nodes).forEach(n => {
+                const d = Math.hypot(n.x - x, n.z - z);
+                if (d < minD) { minD = d; closestId = n.id; }
+            });
             AppState.nearestNodeId = closestId;
             const closestNode = PARK_DATA.nodes[closestId];
+
             if (scene && !userGpsMarker) {
-                userGpsMarker = new THREE.Mesh(new THREE.SphereGeometry(1.05, 14, 14), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 1.5 }));
+                userGpsMarker = new THREE.Mesh(
+                    new THREE.SphereGeometry(1.0, 14, 14),
+                    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 1.5 })
+                );
                 scene.add(userGpsMarker);
                 userGpsLabelEl = document.createElement('div');
                 userGpsLabelEl.className = 'marker-label flex flex-col items-center z-40';
-                userGpsLabelEl.innerHTML = `<div class="px-2.5 py-1 rounded-full bg-sky-950 border-2 border-sky-400 text-sky-200 text-[10px] font-black whitespace-nowrap"><span id="gps-pin-text">내 위치</span></div>`;
+                userGpsLabelEl.innerHTML = `<div class="px-2.5 py-1 rounded-full bg-sky-950 border-2 border-sky-400 text-sky-200 text-[10px] font-black whitespace-nowrap flex items-center gap-1.5"><span class="relative w-2.5 h-2.5 rounded-full bg-sky-400 gps-ping"></span><span id="gps-pin-text">현위치</span></div>`;
                 document.getElementById('labels-layer').appendChild(userGpsLabelEl);
             }
-            if (userGpsMarker) userGpsMarker.position.set(x, altToWorldY(getTerrainElevation(x, z)) + 0.7, z);
-            if (document.getElementById('gps-pin-text')) document.getElementById('gps-pin-text').textContent = isSim ? `모의GPS · ${simLabel}` : `내 위치 (${Math.round(alt)}m)`;
+            if (userGpsMarker) userGpsMarker.position.set(x, altToWorldY(getTerrainElevation(x, z)) + 0.55, z);
+            if (document.getElementById('gps-pin-text')) document.getElementById('gps-pin-text').textContent = isSim ? `모의GPS · ${simLabel}` : `현위치 (${Math.round(alt)}m)`;
             document.getElementById('gps-status-text').textContent = isSim ? `[모의GPS] ${simLabel}` : `GPS 수신중 · 최근접: ${closestNode.name}`;
-            if (AppState.pathNodeIds.length === 0) { AppState.selectedEntranceId = closestId; AppState.pathNodeIds = [closestId]; refreshAllUI(); }
+            document.getElementById('nearest-node-info').textContent = `최근접 거점: ${closestNode.name}`;
+
+            if (AppState.pathNodeIds.length === 0) {
+                AppState.selectedEntranceId = closestId;
+                AppState.pathNodeIds = [closestId];
+                refreshAllUI();
+            }
             centerOnUserGPS();
         }
 
         function centerOnUserGPS() {
             if (!AppState.userPos) { showToast('먼저 [📡 현위치] 또는 [TEST 모의GPS]를 눌러주세요.'); return; }
             const { x, z } = AppState.userPos, wy = altToWorldY(getTerrainElevation(x, z));
-            animateCameraTo(new THREE.Vector3(x + 12, wy + 34, z + 38), new THREE.Vector3(x, wy, z));
+            animateCameraTo(new THREE.Vector3(x + 14, wy + 30, z + 38), new THREE.Vector3(x, wy, z));
         }
 
         function navigateToDestination(destId) {
@@ -566,24 +862,32 @@
             const distMap = {}, prevMap = {}, visited = new Set();
             Object.keys(PARK_DATA.nodes).forEach(id => distMap[id] = Infinity);
             distMap[startId] = 0;
+
             while (true) {
                 let u = null, best = Infinity;
                 for (const id of Object.keys(distMap)) if (!visited.has(id) && distMap[id] < best) { best = distMap[id]; u = id; }
                 if (!u || u === destId) break;
                 visited.add(u);
                 for (const edge of getConnectedEdges(u)) {
-                    if (distMap[u] + edge.time < distMap[edge.targetId]) { distMap[edge.targetId] = distMap[u] + edge.time; prevMap[edge.targetId] = u; }
+                    if (distMap[u] + edge.time < distMap[edge.targetId]) {
+                        distMap[edge.targetId] = distMap[u] + edge.time;
+                        prevMap[edge.targetId] = u;
+                    }
                 }
             }
+
             const path = []; let curr = destId;
             while (curr) { path.unshift(curr); curr = prevMap[curr]; }
             if (path[0] !== startId) return;
-            AppState.selectedEntranceId = path[0]; AppState.pathNodeIds = path; AppState.pathEdges = [];
+
+            AppState.selectedEntranceId = path[0];
+            AppState.pathNodeIds = path;
+            AppState.pathEdges = [];
             for (let i = 0; i < path.length - 1; i++) {
                 const e = getConnectedEdges(path[i]).find(x => x.targetId === path[i + 1]);
                 if (e) AppState.pathEdges.push({ from: path[i], to: path[i + 1], ...e });
             }
-            focusCameraOnNode(PARK_DATA.nodes[destId], 56);
+            focusCameraOnNode(PARK_DATA.nodes[destId], 50);
             refreshAllUI();
         }
 
@@ -596,53 +900,94 @@
 
             AppState.pathEdges.forEach(edge => {
                 const curve = createTrailCurve(edge.from, edge.to, edge.waypoints);
-                activeRouteGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.44, 8, false), new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 1.3 })));
+                activeRouteGroup.add(new THREE.Mesh(
+                    new THREE.TubeGeometry(curve, 32, 0.45, 8, false),
+                    new THREE.MeshStandardMaterial({ color: 0x06b6d4, emissive: 0x0891b2, emissiveIntensity: 1.3 })
+                ));
             });
+
             if (AppState.pathNodeIds.length > 0) {
                 const currentId = AppState.pathNodeIds[AppState.pathNodeIds.length - 1];
                 const prevId = AppState.pathNodeIds.length > 1 ? AppState.pathNodeIds[AppState.pathNodeIds.length - 2] : null;
                 getConnectedEdges(currentId).filter(c => c.targetId !== prevId).forEach(cand => {
                     const targetNode = PARK_DATA.nodes[cand.targetId];
                     const curve = createTrailCurve(currentId, cand.targetId, cand.waypoints);
-                    candidateRouteGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.3, 8, false), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.95 })));
+                    candidateRouteGroup.add(new THREE.Mesh(
+                        new THREE.TubeGeometry(curve, 24, 0.32, 8, false),
+                        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 1.0 })
+                    ));
                     const midPt = curve.getPoint(0.55);
                     const card = document.createElement('div');
                     card.className = 'branch-float-card';
                     card.onclick = (e) => { e.stopPropagation(); selectNextBranch(cand.targetId); };
-                    card.innerHTML = `<div class="px-2 py-1 rounded-xl bg-slate-950/95 border border-amber-400 text-left"><div class="text-[10px] font-black text-white whitespace-nowrap">${targetNode.name}</div><div class="text-[9px] text-cyan-300">${cand.dist.toFixed(1)}km · ${cand.time}분</div></div>`;
+                    card.innerHTML = `<div class="px-2 py-1 rounded-xl bg-slate-950/95 border border-amber-400 text-left shadow-lg"><div class="text-[10px] font-black text-white whitespace-nowrap">${targetNode.name}</div><div class="text-[9px] font-mono-num text-cyan-300">${cand.dist.toFixed(1)}km · ${cand.time}분</div></div>`;
                     floatingLayer.appendChild(card);
-                    floatingCardsRegistry.push({ el: card, pos: midPt.clone().add(new THREE.Vector3(0, 0.85, 0)) });
+                    floatingCardsRegistry.push({ el: card, pos: midPt.clone().add(new THREE.Vector3(0, 0.65, 0)) });
                 });
             }
         }
 
-        function selectEntrance(id) { const n = PARK_DATA.nodes[id]; if (!n) return; AppState.selectedEntranceId = id; AppState.pathNodeIds = [id]; AppState.pathEdges = []; focusCameraOnNode(n, 45); refreshAllUI(); }
+        function selectEntrance(id) {
+            const n = PARK_DATA.nodes[id]; if (!n) return;
+            AppState.selectedEntranceId = id;
+            AppState.pathNodeIds = [id];
+            AppState.pathEdges = [];
+            focusCameraOnNode(n, 44);
+            refreshAllUI();
+        }
+
         function selectNextBranch(id) {
             const curr = AppState.pathNodeIds[AppState.pathNodeIds.length - 1];
             const chosen = getConnectedEdges(curr).find(c => c.targetId === id);
             if (!chosen) return;
-            AppState.pathNodeIds.push(id); AppState.pathEdges.push({ from: curr, to: id, ...chosen });
-            focusCameraOnNode(PARK_DATA.nodes[id], 44); refreshAllUI();
+            AppState.pathNodeIds.push(id);
+            AppState.pathEdges.push({ from: curr, to: id, ...chosen });
+            focusCameraOnNode(PARK_DATA.nodes[id], 44);
+            refreshAllUI();
         }
-        function undoLastStep() { if (AppState.pathNodeIds.length <= 1) return; AppState.pathNodeIds.pop(); AppState.pathEdges.pop(); focusCameraOnNode(PARK_DATA.nodes[AppState.pathNodeIds[AppState.pathNodeIds.length - 1]], 44); refreshAllUI(); }
+
+        function undoLastStep() {
+            if (AppState.pathNodeIds.length <= 1) return;
+            AppState.pathNodeIds.pop();
+            AppState.pathEdges.pop();
+            focusCameraOnNode(PARK_DATA.nodes[AppState.pathNodeIds[AppState.pathNodeIds.length - 1]], 44);
+            refreshAllUI();
+        }
+
         function handleNodeClick(id) {
             if (AppState.pathNodeIds.length === 0) { selectEntrance(id); return; }
             const curr = AppState.pathNodeIds[AppState.pathNodeIds.length - 1];
-            if (getConnectedEdges(curr).some(o => o.targetId === id)) selectNextBranch(id); else selectEntrance(id);
+            if (getConnectedEdges(curr).some(o => o.targetId === id)) selectNextBranch(id);
+            else selectEntrance(id);
         }
+
         function applyPresetRoute(key) {
             const seq = PARK_DATA.presets[key]; if (!seq) return;
-            AppState.selectedEntranceId = seq[0]; AppState.pathNodeIds = [...seq]; AppState.pathEdges = [];
-            for (let i = 0; i < seq.length - 1; i++) { const e = getConnectedEdges(seq[i]).find(x => x.targetId === seq[i + 1]); if (e) AppState.pathEdges.push({ from: seq[i], to: seq[i + 1], ...e }); }
-            focusCameraOnNode(PARK_DATA.nodes[seq[seq.length - 1]], 60); refreshAllUI();
+            AppState.selectedEntranceId = seq[0];
+            AppState.pathNodeIds = [...seq];
+            AppState.pathEdges = [];
+            for (let i = 0; i < seq.length - 1; i++) {
+                const e = getConnectedEdges(seq[i]).find(x => x.targetId === seq[i + 1]);
+                if (e) AppState.pathEdges.push({ from: seq[i], to: seq[i + 1], ...e });
+            }
+            focusCameraOnNode(PARK_DATA.nodes[seq[seq.length - 1]], 54);
+            refreshAllUI();
         }
-        function resetRoute() { document.getElementById('dest-select').value = ''; AppState.selectedEntranceId = null; AppState.pathNodeIds = []; AppState.pathEdges = []; setRegionCamera('all'); refreshAllUI(); }
+
+        function resetRoute() {
+            document.getElementById('dest-select').value = '';
+            AppState.selectedEntranceId = null;
+            AppState.pathNodeIds = [];
+            AppState.pathEdges = [];
+            setRegionCamera('all');
+            refreshAllUI();
+        }
 
         function refreshAllUI() {
             const entList = document.getElementById('entrance-list');
             entList.innerHTML = Object.values(PARK_DATA.nodes).filter(n => n.type === 'entrance').map(ent => `
-                <button onclick="selectEntrance('${ent.id}')" class="w-full text-left p-2.5 rounded-xl bg-slate-900 border ${AppState.selectedEntranceId === ent.id ? 'border-emerald-400 text-white' : 'border-slate-800 text-slate-200'} space-y-1">
-                    <div class="flex justify-between items-center"><span class="text-xs font-black">${ent.name}</span><span class="text-[10px] text-emerald-300">${ent.alt}m · ${ent.transit.walkDist}</span></div>
+                <button onclick="selectEntrance('${ent.id}')" class="w-full text-left p-2.5 rounded-xl bg-slate-950 border ${AppState.selectedEntranceId === ent.id ? 'border-emerald-400 text-white' : 'border-slate-800 text-slate-200'} space-y-1">
+                    <div class="flex justify-between items-center"><span class="text-xs font-black">${ent.name}</span><span class="text-[10px] font-mono-num text-emerald-300">${ent.alt}m · ${ent.transit.walkDist}</span></div>
                     <div class="text-[10px] text-sky-300">🚇 ${ent.transit.subway}</div>
                     <div class="text-[10px] text-amber-200">🚌 ${ent.transit.bus} · ${ent.transit.walkTime}</div>
                 </button>`).join('');
@@ -661,9 +1006,9 @@
                 document.getElementById('current-node-title').textContent = `현재 거점: ${curr.name} (${curr.alt}m)`;
                 branchList.innerHTML = getConnectedEdges(currId).filter(o => o.targetId !== prevId).map(opt => {
                     const t = PARK_DATA.nodes[opt.targetId];
-                    return `<button onclick="selectNextBranch('${opt.targetId}')" class="w-full text-left p-2.5 rounded-xl bg-slate-900 border border-amber-400/40 flex items-center justify-between">
+                    return `<button onclick="selectNextBranch('${opt.targetId}')" class="w-full text-left p-2.5 rounded-xl bg-slate-950 border border-amber-400/40 flex items-center justify-between">
                         <div><div class="text-xs font-bold text-white">${t.name} (${t.alt}m)</div><div class="text-[10px] text-slate-400">${opt.slope}</div></div>
-                        <div class="text-right text-[11px] text-cyan-300"><div>${opt.dist.toFixed(1)}km</div><div class="text-[10px] text-slate-400">약 ${opt.time}분</div></div>
+                        <div class="text-right font-mono-num text-[11px] text-cyan-300"><div>${opt.dist.toFixed(1)}km</div><div class="text-[10px] text-slate-400">약 ${opt.time}분</div></div>
                     </button>`;
                 }).join('');
             }
@@ -671,25 +1016,60 @@
             const transitBox = document.getElementById('transit-info-box');
             if (AppState.pathNodeIds.length === 0) {
                 document.getElementById('sheet-title').textContent = '출발지 또는 목적지를 선택하세요';
-                document.getElementById('hud-dist').textContent = '0.0km'; document.getElementById('hud-time').textContent = '0h 00m';
-                document.getElementById('hud-max-alt').textContent = '-m'; document.getElementById('hud-diff').textContent = '-';
+                document.getElementById('hud-dist').textContent = '0.0km';
+                document.getElementById('hud-time').textContent = '0h 00m';
+                document.getElementById('hud-max-alt').textContent = '-m';
+                document.getElementById('hud-diff').textContent = '-';
                 transitBox.classList.add('hidden');
+                drawElevationProfileChart([]);
             } else {
                 const nodes = AppState.pathNodeIds.map(id => PARK_DATA.nodes[id]);
                 const sNode = nodes[0], eNode = nodes[nodes.length - 1];
-                document.getElementById('sheet-title').textContent = nodes.length === 1 ? `출발: ${sNode.name.replace(' 탐방지원센터', '')}` : `${sNode.name.replace(' 탐방지원센터', '')} → ${eNode.name.replace(' 탐방지원센터', '')}`;
+                document.getElementById('sheet-title').textContent = nodes.length === 1
+                    ? `출발: ${sNode.name.replace(' 탐방지원센터', '')}`
+                    : `${sNode.name.replace(' 탐방지원센터', '')} → ${eNode.name.replace(' 탐방지원센터', '')}`;
                 let dist = 0, time = 0, hard = 0;
                 AppState.pathEdges.forEach(e => { dist += e.dist; time += e.time; if (e.diff === '상') hard++; });
                 document.getElementById('hud-dist').textContent = `${dist.toFixed(1)}km`;
                 document.getElementById('hud-time').textContent = `${Math.floor(time / 60)}h ${String(time % 60).padStart(2, '0')}m`;
                 document.getElementById('hud-max-alt').textContent = `${Math.round(Math.max(...nodes.map(n => n.alt)))}m`;
                 document.getElementById('hud-diff').textContent = hard >= 2 || dist >= 8 ? '상' : (hard >= 1 || dist >= 4 ? '중' : '하');
+
                 let html = '';
-                if (sNode.transit) html += `<div class="p-2 rounded-xl bg-emerald-950/70 border border-emerald-400/40 text-[10px]"><div class="font-bold text-emerald-300">🚩 진입 교통 (${sNode.transit.walkDist} · ${sNode.transit.walkTime})</div><div>🚇 ${sNode.transit.subway}</div><div>🚌 ${sNode.transit.bus}</div></div>`;
-                if (nodes.length > 1 && eNode.transit && eNode.id !== sNode.id) html += `<div class="p-2 rounded-xl bg-sky-950/70 border border-sky-400/40 text-[10px]"><div class="font-bold text-sky-300">🏁 하산 교통 (${eNode.transit.walkDist} · ${eNode.transit.walkTime})</div><div>🚇 ${eNode.transit.subway}</div><div>🚌 ${eNode.transit.bus}</div></div>`;
-                transitBox.innerHTML = html; transitBox.classList.toggle('hidden', !html);
+                if (sNode.transit) html += `<div class="p-2 rounded-xl bg-emerald-950/75 border border-emerald-400/40 text-[10px]"><div class="font-bold text-emerald-300">🚩 진입 교통 (${sNode.transit.walkDist} · ${sNode.transit.walkTime})</div><div>🚇 ${sNode.transit.subway}</div><div>🚌 ${sNode.transit.bus}</div></div>`;
+                if (nodes.length > 1 && eNode.transit && eNode.id !== sNode.id) html += `<div class="p-2 rounded-xl bg-sky-950/75 border border-sky-400/40 text-[10px]"><div class="font-bold text-sky-300">🏁 하산 교통 (${eNode.transit.walkDist} · ${eNode.transit.walkTime})</div><div>🚇 ${eNode.transit.subway}</div><div>🚌 ${eNode.transit.bus}</div></div>`;
+                transitBox.innerHTML = html;
+                transitBox.classList.toggle('hidden', !html);
+                drawElevationProfileChart(nodes);
             }
             render3DRoutes();
+        }
+
+        function drawElevationProfileChart(nodes) {
+            const canvas = document.getElementById('elevation-canvas');
+            if (!canvas) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+            ctx.clearRect(0, 0, rect.width, rect.height);
+            if (nodes.length < 2) return;
+
+            let cumDist = 0;
+            const pts = [{ dist: 0, alt: nodes[0].alt }];
+            AppState.pathEdges.forEach((e, i) => { cumDist += e.dist; pts.push({ dist: cumDist, alt: nodes[i + 1].alt }); });
+
+            const pad = 12, w = rect.width - pad * 2, h = rect.height - pad * 2;
+            const toX = d => pad + (d / Math.max(0.1, cumDist)) * w;
+            const toY = a => pad + h - ((a - 100) / 780) * h;
+
+            ctx.beginPath();
+            pts.forEach((p, idx) => idx === 0 ? ctx.moveTo(toX(p.dist), toY(p.alt)) : ctx.lineTo(toX(p.dist), toY(p.alt)));
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 2;
+            ctx.stroke();
         }
 
         let isSheetExpanded = false;
@@ -699,38 +1079,53 @@
             sheet.classList.toggle('sheet-collapsed', !isSheetExpanded);
             sheet.classList.toggle('sheet-expanded', isSheetExpanded);
             document.getElementById('sheet-toggle-label').textContent = isSheetExpanded ? '접기 ▼' : '상세 열기 ▲';
+            if (isSheetExpanded) setTimeout(() => drawElevationProfileChart(AppState.pathNodeIds.map(id => PARK_DATA.nodes[id])), 320);
         }
+
         function switchMobileTab(tab) {
             ['branches', 'entrances', 'presets'].forEach(t => {
                 document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
                 document.getElementById(`mtab-${t}`).className = t === tab ? 'py-1.5 rounded-lg bg-amber-500/25 text-amber-300' : 'py-1.5 rounded-lg text-slate-400';
             });
         }
+
         function toggleSunLighting() {
             if (!scene) return;
             AppState.isDaylight = !AppState.isDaylight;
-            document.getElementById('sun-mode-label').textContent = AppState.isDaylight ? '주간' : '야간';
-            scene.background = new THREE.Color(AppState.isDaylight ? 0xb8d4ee : 0x080d13);
-            scene.fog = new THREE.FogExp2(AppState.isDaylight ? 0xc4dcf2 : 0x080d13, 0.0024);
-            sunLight.intensity = AppState.isDaylight ? 1.45 : 0.7;
+            document.getElementById('sun-mode-label').textContent = AppState.isDaylight ? '조감광' : '노을광';
+            sunLight.color.setHex(AppState.isDaylight ? 0xfffbeb : 0xfdba74);
+            sunLight.intensity = AppState.isDaylight ? 1.72 : 1.48;
+            sunLight.position.set(AppState.isDaylight ? 80 : -75, 56, 40);
         }
-        function togglePeakLabels() { AppState.showPeakLabels = !AppState.showPeakLabels; }
+
+        function togglePeakLabels() {
+            AppState.showPeakLabels = !AppState.showPeakLabels;
+            document.getElementById('btn-toggle-peaks').classList.toggle('opacity-50', !AppState.showPeakLabels);
+        }
+
         function setRegionCamera(region) {
             if (!camera) return;
-            ['all', 'bukhansan', 'dobongsan'].forEach(r => document.getElementById(`cam-${r}`).className = r === region ? 'px-2 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-500/30 text-emerald-200 border border-emerald-400/50' : 'px-2 py-1.5 rounded-xl text-[11px] text-slate-200');
-            if (region === 'all') animateCameraTo(new THREE.Vector3(10, 88, 98), new THREE.Vector3(2, 6, -12));
-            else if (region === 'bukhansan') animateCameraTo(new THREE.Vector3(-4, 52, 68), new THREE.Vector3(-4, 8, 10));
-            else animateCameraTo(new THREE.Vector3(24, 50, 16), new THREE.Vector3(10, 8, -43));
+            ['all', 'bukhansan', 'dobongsan'].forEach(r => {
+                document.getElementById(`cam-${r}`).className = r === region
+                    ? 'px-2 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-500/35 text-emerald-200 border border-emerald-400/50'
+                    : 'px-2 py-1.5 rounded-xl text-[11px] text-slate-200';
+            });
+            if (region === 'all') animateCameraTo(new THREE.Vector3(16, 76, 92), new THREE.Vector3(2, 4, -12));
+            else if (region === 'bukhansan') animateCameraTo(new THREE.Vector3(-12, 46, 58), new THREE.Vector3(-2, 6, 8));
+            else animateCameraTo(new THREE.Vector3(46, 46, -18), new THREE.Vector3(10, 6, -44));
         }
+
         function focusCameraOnNode(node, distance = 44) {
             if (!camera) return;
             const wy = altToWorldY(getTerrainElevation(node.x, node.z));
-            animateCameraTo(new THREE.Vector3(node.x + distance * 0.25, wy + distance * 0.72, node.z + distance * 0.85), new THREE.Vector3(node.x, wy, node.z));
+            animateCameraTo(new THREE.Vector3(node.x + distance * 0.25, wy + distance * 0.65, node.z + distance * 0.85), new THREE.Vector3(node.x, wy, node.z));
         }
+
         function animateCameraTo(destPos, destTarget) {
             if (!camera || !controls) return;
             AppState.cameraAnim = { startPos: camera.position.clone(), endPos: destPos, startTarget: controls.target.clone(), endTarget: destTarget, progress: 0 };
         }
+
         let toastTimer = null;
         function showToast(msg) {
             const box = document.getElementById('toast-box');
@@ -743,6 +1138,7 @@
         function animateLoop() {
             requestAnimationFrame(animateLoop);
             if (!renderer || !scene || !camera) return;
+
             if (AppState.cameraAnim && controls) {
                 AppState.cameraAnim.progress += 0.045;
                 const t = Math.min(1, AppState.cameraAnim.progress), ease = 1 - Math.pow(1 - t, 3);
@@ -754,22 +1150,42 @@
 
             const width = renderer.domElement.clientWidth, height = renderer.domElement.clientHeight;
             const tempV = new THREE.Vector3();
+
             for (const item of labelRegistry) {
-                if (item.type === 'peak' && !AppState.showPeakLabels) { item.el.style.display = 'none'; continue; }
+                if ((item.type === 'peak' || item.type === 'zone') && !AppState.showPeakLabels) {
+                    item.el.style.display = 'none';
+                    continue;
+                }
                 tempV.set(item.x, altToWorldY(item.alt) + item.offsetY, item.z).project(camera);
-                if (tempV.z > 1) item.el.style.display = 'none';
-                else { item.el.style.display = 'flex'; item.el.style.left = `${(tempV.x * 0.5 + 0.5) * width}px`; item.el.style.top = `${(-tempV.y * 0.5 + 0.5) * height}px`; }
+                if (tempV.z > 1) {
+                    item.el.style.display = 'none';
+                } else {
+                    item.el.style.display = item.type === 'zone' ? 'block' : 'flex';
+                    item.el.style.left = `${(tempV.x * 0.5 + 0.5) * width}px`;
+                    item.el.style.top = `${(-tempV.y * 0.5 + 0.5) * height}px`;
+                }
             }
+
             for (const c of floatingCardsRegistry) {
                 tempV.copy(c.pos).project(camera);
                 if (tempV.z > 1) c.el.style.display = 'none';
-                else { c.el.style.display = 'block'; c.el.style.left = `${(tempV.x * 0.5 + 0.5) * width}px`; c.el.style.top = `${(-tempV.y * 0.5 + 0.5) * height}px`; }
+                else {
+                    c.el.style.display = 'block';
+                    c.el.style.left = `${(tempV.x * 0.5 + 0.5) * width}px`;
+                    c.el.style.top = `${(-tempV.y * 0.5 + 0.5) * height}px`;
+                }
             }
+
             if (userGpsMarker && userGpsLabelEl) {
-                tempV.copy(userGpsMarker.position).add(new THREE.Vector3(0, 1.2, 0)).project(camera);
+                tempV.copy(userGpsMarker.position).add(new THREE.Vector3(0, 1.0, 0)).project(camera);
                 if (tempV.z > 1) userGpsLabelEl.style.display = 'none';
-                else { userGpsLabelEl.style.display = 'flex'; userGpsLabelEl.style.left = `${(tempV.x * 0.5 + 0.5) * width}px`; userGpsLabelEl.style.top = `${(-tempV.y * 0.5 + 0.5) * height}px`; }
+                else {
+                    userGpsLabelEl.style.display = 'flex';
+                    userGpsLabelEl.style.left = `${(tempV.x * 0.5 + 0.5) * width}px`;
+                    userGpsLabelEl.style.top = `${(-tempV.y * 0.5 + 0.5) * height}px`;
+                }
             }
+
             renderer.render(scene, camera);
         }
 
